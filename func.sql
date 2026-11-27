@@ -39,25 +39,40 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE PROCEDURE set_tournament_status(p_tid INT, p_new enum_status_tournaments)
+CREATE OR REPLACE PROCEDURE set_tournament_status(
+    p_tid INT,
+    p_new enum_status_tournaments
+)
 LANGUAGE plpgsql AS $$
-DECLARE 
+DECLARE
     cur enum_status_tournaments;
 BEGIN
-    SELECT status INTO cur FROM tournaments WHERE id = p_tid FOR UPDATE;
-    
-    IF cur IS NULL THEN 
-        RAISE EXCEPTION 'Tournament not found'; 
+    SELECT status INTO cur
+    FROM tournaments
+    WHERE id = p_tid
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Tournament with id % not found', p_tid
+            USING ERRCODE = 'P1001';
     END IF;
-    
+
+    IF p_new IS NULL THEN
+        RAISE EXCEPTION 'Tournament status cannot be null'
+            USING ERRCODE = 'P1003';
+    END IF;
+
     IF NOT (
         (cur = 'DRAFT' AND p_new IN ('REGISTRATION', 'CANCELLED')) OR
         (cur = 'REGISTRATION' AND p_new IN ('ONGOING', 'CANCELLED')) OR
         (cur = 'ONGOING' AND p_new IN ('FINISHED', 'CANCELLED'))
     ) THEN
-        RAISE EXCEPTION 'Cannot change status from % to %', cur, p_new;
+        RAISE EXCEPTION 'Cannot change status from % to %', cur, p_new
+            USING ERRCODE = 'P1002';
     END IF;
-    
-    UPDATE tournaments SET status = p_new WHERE id = p_tid;
+
+    UPDATE tournaments
+    SET status = p_new
+    WHERE id = p_tid;
 END;
 $$;
