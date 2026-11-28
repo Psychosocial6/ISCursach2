@@ -1,41 +1,65 @@
 CREATE OR REPLACE PROCEDURE register_application(
-    p_tid  INT,
-    p_uid  INT DEFAULT NULL,
-    p_tmid INT DEFAULT NULL
+    p_tid INT, p_uid INT DEFAULT NULL, p_tmid INT DEFAULT NULL
 )
 LANGUAGE plpgsql AS $$
 DECLARE
     t tournaments%ROWTYPE;
-    cnt INT;
+    v_now TIMESTAMP;
 BEGIN
-    SELECT INTO t FROM tournaments WHERE id = p_tid FOR UPDATE;
-    
-    IF t.status <> 'REGISTRATION' OR NOW() NOT BETWEEN t.reg_start_date AND t.reg_end_date THEN
-        RAISE EXCEPTION 'Registration closed';
+    SELECT * INTO t FROM tournaments WHERE id = p_tid FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Tournament not found' USING ERRCODE = 'P1001';
     END IF;
-
-    SELECT COUNT(*) INTO cnt FROM tournament_applications
-    WHERE tournament_id = p_tid AND status = 'APPROVED';
-    
-    IF cnt >= t.max_participants THEN
-        RAISE EXCEPTION 'Participants limit exceeded';
+    v_now := clock_timestamp()::timestamp;
+    IF t.status <> 'REGISTRATION' OR v_now < t.reg_start_date OR v_now >= t.reg_end_date THEN
+        RAISE EXCEPTION 'Registration is closed or has not started' USING ERRCODE = 'P2001';
     END IF;
-
-    INSERT INTO tournament_applications(tournament_id, user_id, team_id, status, creation_date)
-    VALUES (p_tid, p_uid, p_tmid, 'PENDING', NOW());
+    IF (p_uid IS NULL) = (p_tmid IS NULL) THEN
+        RAISE EXCEPTION 'Specify exactly one participant' USING ERRCODE = 'P2003';
+    END IF;
+    IF (SELECT count(*) FROM tournament_applications
+        WHERE tournament_id = p_tid AND status = 'APPROVED') >= t.max_participants THEN
+        RAISE EXCEPTION 'Participants limit exceeded' USING ERRCODE = 'P2006';
+    END IF;
+    INSERT INTO tournament_applications
+        (tournament_id, user_id, team_id, status, creation_date)
+    VALUES (p_tid, p_uid, p_tmid, 'PENDING', v_now);
 END;
 $$;
 
 CREATE OR REPLACE PROCEDURE moderate_application(p_app_id INT, p_approve BOOLEAN)
 LANGUAGE plpgsql AS $$
+DECLARE
+    v_tid INT;
+    v_status enum_status_applications;
+    t tournaments%ROWTYPE;
 BEGIN
-    UPDATE tournament_applications
-    SET status = CASE WHEN p_approve THEN 'APPROVED' ELSE 'REJECTED' END::enum_status_applications
-    WHERE id = p_app_id AND status = 'PENDING';
-    
+    SELECT tournament_id INTO v_tid FROM tournament_applications WHERE id = p_app_id;
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'Application % not found or already moderated', p_app_id;
+        RAISE EXCEPTION 'Application not found' USING ERRCODE = 'P2004';
     END IF;
+    SELECT * INTO t FROM tournaments WHERE id = v_tid FOR UPDATE;
+    SELECT status INTO v_status FROM tournament_applications
+        WHERE id = p_app_id AND tournament_id = v_tid FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Application not found' USING ERRCODE = 'P2004';
+    END IF;
+    IF p_approve IS NULL THEN
+        RAISE EXCEPTION 'Moderation decision is required' USING ERRCODE = 'P2003';
+    END IF;
+    IF t.status <> 'REGISTRATION' THEN
+        RAISE EXCEPTION 'Applications can be moderated only before the tournament starts' USING ERRCODE = 'P2007';
+    END IF;
+    IF v_status <> 'PENDING' THEN
+        RAISE EXCEPTION 'Application was already moderated' USING ERRCODE = 'P2005';
+    END IF;
+    IF p_approve AND (SELECT count(*) FROM tournament_applications
+        WHERE tournament_id = v_tid AND status = 'APPROVED') >= t.max_participants THEN
+        RAISE EXCEPTION 'Participants limit exceeded' USING ERRCODE = 'P2006';
+    END IF;
+    UPDATE tournament_applications SET status =
+        CASE WHEN p_approve THEN 'APPROVED' ELSE 'REJECTED' END::enum_status_applications
+        WHERE id = p_app_id;
 END;
 $$;
 
@@ -62,6 +86,7 @@ BEGIN
             USING ERRCODE = 'P1003';
     END IF;
 
+
     IF NOT (
         (cur = 'DRAFT' AND p_new IN ('REGISTRATION', 'CANCELLED')) OR
         (cur = 'REGISTRATION' AND p_new IN ('ONGOING', 'CANCELLED')) OR
@@ -71,8 +96,14 @@ BEGIN
             USING ERRCODE = 'P1002';
     END IF;
 
+    IF p_new = 'ONGOING' AND (SELECT count(*) FROM tournament_applications
+        WHERE tournament_id = p_tid AND status = 'APPROVED') < 2 THEN
+        RAISE EXCEPTION 'At least two approved participants are required to start' USING ERRCODE = 'P2009';
+    END IF;
+
     UPDATE tournaments
     SET status = p_new
     WHERE id = p_tid;
+
 END;
 $$;

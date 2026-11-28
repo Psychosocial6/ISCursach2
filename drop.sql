@@ -9,6 +9,7 @@ DROP TABLE IF EXISTS
     teams,
     tournaments,
     sports,
+    email_verification_tokens,
     password_reset_tokens,
     users
 CASCADE;

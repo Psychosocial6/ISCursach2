@@ -1,4 +1,3 @@
--- 1
 EXPLAIN (ANALYZE, BUFFERS)
 SELECT * FROM tournaments WHERE status = 'REGISTRATION';
 BEGIN;
@@ -8,7 +7,6 @@ BEGIN;
 ROLLBACK;
 
 
--- 2
 EXPLAIN (ANALYZE, BUFFERS) 
 SELECT * FROM tournaments ORDER BY start_date DESC LIMIT 20;
 BEGIN;
@@ -18,7 +16,6 @@ BEGIN;
 ROLLBACK;
 
 
--- 3
 EXPLAIN (ANALYZE, BUFFERS) 
 SELECT * FROM matches WHERE tournament_id = 500;
 BEGIN;
@@ -28,7 +25,6 @@ BEGIN;
 ROLLBACK;
 
 
--- 4.1
 EXPLAIN (ANALYZE, BUFFERS) 
 SELECT * FROM matches WHERE participant1 = 1200;
 BEGIN;
@@ -36,7 +32,6 @@ BEGIN;
   EXPLAIN (ANALYZE, BUFFERS) 
   SELECT * FROM matches WHERE participant1 = 1200;
 ROLLBACK;
--- 4.2
 EXPLAIN (ANALYZE, BUFFERS) 
 SELECT * FROM matches WHERE participant2 = 1200;
 
@@ -47,7 +42,6 @@ BEGIN;
 ROLLBACK;
 
 
--- 5
 EXPLAIN (ANALYZE, BUFFERS) 
 SELECT count(*) FROM matches WHERE winner_id = 3500;
 BEGIN;
@@ -57,7 +51,6 @@ BEGIN;
 ROLLBACK;
 
 
--- 6
 EXPLAIN (ANALYZE, BUFFERS) 
 SELECT * FROM matches WHERE winner_next_match_id = 150;
 BEGIN;
@@ -67,7 +60,6 @@ BEGIN;
 ROLLBACK;
 
 
--- 7
 EXPLAIN (ANALYZE, BUFFERS) 
 SELECT count(*) FROM match_games WHERE winner_id = 4500;
 BEGIN;
@@ -76,7 +68,6 @@ BEGIN;
   SELECT count(*) FROM match_games WHERE winner_id = 4500;
 ROLLBACK;
 
--- 8
 EXPLAIN (ANALYZE, BUFFERS) 
 SELECT * FROM tournaments WHERE admin_id = 1500;
 BEGIN;
@@ -86,7 +77,6 @@ BEGIN;
 ROLLBACK;
 
 
--- 9
 EXPLAIN (ANALYZE, BUFFERS) 
 SELECT * FROM match_games WHERE match_id = 25000;
 BEGIN;
@@ -96,7 +86,6 @@ BEGIN;
 ROLLBACK;
 
 
--- 10
 EXPLAIN (ANALYZE, BUFFERS)
 SELECT * FROM tournaments WHERE sport_id = 12;
 BEGIN;
@@ -106,7 +95,7 @@ BEGIN;
   SELECT * FROM tournaments WHERE sport_id = 12;
 ROLLBACK;
 
--- 11
+
 EXPLAIN (ANALYZE, BUFFERS) 
 SELECT * FROM tournament_results WHERE tournament_id = 1500 ORDER BY place ASC;
 BEGIN;
@@ -116,7 +105,6 @@ BEGIN;
 ROLLBACK;
 
 
--- 12
 EXPLAIN (ANALYZE, BUFFERS) 
 SELECT * FROM tournament_results WHERE participant_id = 3000;
 BEGIN;
@@ -126,7 +114,6 @@ BEGIN;
 ROLLBACK;
 
 
--- 13
 EXPLAIN (ANALYZE, BUFFERS) 
 SELECT * FROM tournament_applications WHERE tournament_id = 2000;
 BEGIN;
@@ -136,7 +123,6 @@ BEGIN;
 ROLLBACK;
 
 
--- 14
 EXPLAIN (ANALYZE, BUFFERS) 
 SELECT * FROM tournament_applications WHERE user_id = 5500;
 BEGIN;
@@ -146,7 +132,6 @@ BEGIN;
 ROLLBACK;
 
 
--- 15
 EXPLAIN (ANALYZE, BUFFERS) 
 SELECT * FROM team_members WHERE user_id = 7000;
 BEGIN;
@@ -156,7 +141,6 @@ BEGIN;
 ROLLBACK;
 
 
--- 16
 EXPLAIN (ANALYZE, BUFFERS) 
 SELECT * FROM team_members WHERE team_id = 150;
 BEGIN;
@@ -166,7 +150,6 @@ BEGIN;
 ROLLBACK;
 
 
--- 17
 EXPLAIN (ANALYZE, BUFFERS) 
 SELECT * FROM match_protocols WHERE created_by = 500;
 BEGIN;
@@ -176,7 +159,6 @@ BEGIN;
 ROLLBACK;
 
 
--- 18
 EXPLAIN (ANALYZE, BUFFERS) 
 SELECT * FROM tournaments WHERE sport_id = 10 AND status = 'REGISTRATION';
 BEGIN;
@@ -186,7 +168,6 @@ BEGIN;
 ROLLBACK;
 
 
--- 19
 EXPLAIN (ANALYZE, BUFFERS) 
 SELECT * FROM password_reset_tokens WHERE user_id = 15000;
 BEGIN;

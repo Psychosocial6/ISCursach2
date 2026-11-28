@@ -85,41 +85,32 @@ CHECK (place > 0);
 CREATE OR REPLACE FUNCTION fn_check_tournament_application()
 RETURNS TRIGGER AS $$
 DECLARE
-    v_tournament_status enum_status_tournaments;
-    v_tournament_type   enum_participation_type;
-    v_registration_end  TIMESTAMP;
+    t tournaments%ROWTYPE;
+    v_now TIMESTAMP;
 BEGIN
-    SELECT status, participation_type, reg_end_date
-    INTO v_tournament_status, v_tournament_type, v_registration_end
-    FROM tournaments
-    WHERE id = NEW.tournament_id;
-
-    IF NEW.user_id IS NOT NULL AND EXISTS (
-        SELECT 1 FROM tournament_applications 
-        WHERE tournament_id = NEW.tournament_id AND user_id = NEW.user_id
-    ) THEN
-        RAISE EXCEPTION 'Пользователь уже подал заявку на этот турнир';
+    SELECT * INTO t FROM tournaments WHERE id = NEW.tournament_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Tournament not found' USING ERRCODE = 'P1001';
     END IF;
-
-    IF NEW.team_id IS NOT NULL AND EXISTS (
-        SELECT 1 FROM tournament_applications 
-        WHERE tournament_id = NEW.tournament_id AND team_id = NEW.team_id
-    ) THEN
-        RAISE EXCEPTION 'Команда уже подала заявку на этот турнир';
+    v_now := clock_timestamp()::timestamp;
+    IF t.status <> 'REGISTRATION' OR v_now < t.reg_start_date OR v_now >= t.reg_end_date THEN
+        RAISE EXCEPTION 'Registration is closed or has not started' USING ERRCODE = 'P2001';
     END IF;
-
-    IF v_tournament_status <> 'REGISTRATION' OR NOW() > v_registration_end THEN
-        RAISE EXCEPTION 'Регистрация закрыта: турнир не находится в статусе REGISTRATION или истек срок подачи заявок';
+    IF (NEW.user_id IS NULL) = (NEW.team_id IS NULL) THEN
+        RAISE EXCEPTION 'Specify exactly one participant' USING ERRCODE = 'P2003';
     END IF;
-
-    IF v_tournament_type = 'SOLO' AND NEW.team_id IS NOT NULL THEN
-        RAISE EXCEPTION 'Нельзя подать командную заявку на турнир с индивидуальным зачетом';
+    IF (t.participation_type = 'SOLO' AND NEW.team_id IS NOT NULL) OR
+       (t.participation_type = 'TEAM' AND NEW.user_id IS NOT NULL) THEN
+        RAISE EXCEPTION 'Participant type does not match this tournament' USING ERRCODE = 'P2002';
     END IF;
-
-    IF v_tournament_type = 'TEAM' AND NEW.user_id IS NOT NULL THEN
-        RAISE EXCEPTION 'Нельзя подать индивидуальную заявку на командный турнир';
+    IF EXISTS (SELECT 1 FROM tournament_applications
+               WHERE tournament_id = NEW.tournament_id
+                 AND (user_id = NEW.user_id OR team_id = NEW.team_id)) THEN
+        RAISE EXCEPTION 'This participant has already applied to the tournament' USING ERRCODE = 'P2011';
     END IF;
-
+    IF NEW.status <> 'PENDING' THEN
+        RAISE EXCEPTION 'New applications must be pending' USING ERRCODE = 'P2008';
+    END IF;
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
