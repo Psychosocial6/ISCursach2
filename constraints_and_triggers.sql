@@ -115,8 +115,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-DROP TRIGGER IF EXISTS trg_check_application ON tournament_applications;
-CREATE TRIGGER trg_check_application
+CREATE OR REPLACE TRIGGER trg_check_application
 BEFORE INSERT ON tournament_applications
 FOR EACH ROW
 EXECUTE FUNCTION fn_check_tournament_application();
@@ -124,24 +123,20 @@ EXECUTE FUNCTION fn_check_tournament_application();
 
 CREATE OR REPLACE FUNCTION fn_check_referee_jurisdiction()
 RETURNS TRIGGER AS $$
-DECLARE
-    v_match_tournament_id   INTEGER;
-    v_referee_tournament_id INTEGER;
 BEGIN
-    SELECT tournament_id INTO v_match_tournament_id FROM matches WHERE id = NEW.match_id;
-    SELECT tournament_id INTO v_referee_tournament_id FROM referees WHERE id = NEW.created_by;
-
-    IF v_match_tournament_id <> v_referee_tournament_id THEN
-        RAISE EXCEPTION 'Судья (ID: %) не назначен на турнир (ID: %), к которому относится данный матч', 
-            NEW.created_by, v_match_tournament_id;
+    IF NOT EXISTS (
+        SELECT 1
+        FROM referees r
+        JOIN matches m ON m.tournament_id = r.tournament_id
+        WHERE r.id = NEW.created_by AND m.id = NEW.match_id
+    ) THEN
+        RAISE EXCEPTION 'Referee is not assigned to the tournament' USING ERRCODE = '23514';
     END IF;
-
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
 
-DROP TRIGGER IF EXISTS trg_check_referee_jurisdiction ON match_protocols;
-CREATE TRIGGER trg_check_referee_jurisdiction
+CREATE OR REPLACE TRIGGER trg_check_referee_jurisdiction
 BEFORE INSERT OR UPDATE ON match_protocols
 FOR EACH ROW
 EXECUTE FUNCTION fn_check_referee_jurisdiction();
@@ -153,7 +148,7 @@ DECLARE
     v_loser_id INTEGER;
 BEGIN
     IF NEW.status = 'FINISHED' AND NEW.winner_id IS NOT NULL AND (OLD.status <> 'FINISHED' OR OLD.winner_id IS NULL) THEN
-        
+
         IF NEW.winner_next_match_id IS NOT NULL THEN
             UPDATE matches
             SET participant1 = CASE WHEN participant1 IS NULL THEN NEW.winner_id ELSE participant1 END,
@@ -163,7 +158,7 @@ BEGIN
 
         IF NEW.loser_next_match_id IS NOT NULL THEN
             v_loser_id := CASE WHEN NEW.winner_id = NEW.participant1 THEN NEW.participant2 ELSE NEW.participant1 END;
-            
+
             IF v_loser_id IS NOT NULL THEN
                 UPDATE matches
                 SET participant1 = CASE WHEN participant1 IS NULL THEN v_loser_id ELSE participant1 END,
@@ -178,8 +173,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-DROP TRIGGER IF EXISTS trg_advance_bracket_winner ON matches;
-CREATE TRIGGER trg_advance_bracket_winner
+CREATE OR REPLACE TRIGGER trg_advance_bracket_winner
 AFTER UPDATE OF status, winner_id ON matches
 FOR EACH ROW
 EXECUTE FUNCTION fn_advance_bracket_winner();

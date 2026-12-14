@@ -1,3 +1,6 @@
+-- Чистая БД: create.sql, constraints_and_triggers.sql, func.sql, create_index.sql.
+-- Таблицы, типы, внешние ключи и начальные дисциплины.
+
 CREATE TYPE enum_participation_type AS ENUM (
   'SOLO',
   'TEAM'
@@ -46,31 +49,30 @@ CREATE TYPE enum_event_type AS ENUM (
 CREATE TABLE IF NOT EXISTS users (
   id SERIAL PRIMARY KEY,
   username VARCHAR(255) NOT NULL UNIQUE,
-  email VARCHAR(255) NOT NULL UNIQUE,
+  email VARCHAR(255) UNIQUE,
   password VARCHAR(255),
   name VARCHAR(255),
   surname VARCHAR(255),
   vk_id VARCHAR(255) UNIQUE,
-  avatar_url VARCHAR(255)
+  avatar_url VARCHAR(255),
+  role VARCHAR(16) NOT NULL DEFAULT 'USER',
+  email_verification_required BOOLEAN NOT NULL DEFAULT FALSE,
+  email_verified_at TIMESTAMP WITH TIME ZONE,
+  CONSTRAINT chk_users_role CHECK (role IN ('ADMIN', 'USER')),
+  CONSTRAINT chk_users_password_email CHECK (password IS NULL OR email IS NOT NULL)
 );
 
-ALTER TABLE users ALTER COLUMN email DROP NOT NULL;
+CREATE TABLE IF NOT EXISTS avatar_objects (
+  object_key VARCHAR(64) PRIMARY KEY,
+  owner_id INTEGER REFERENCES users (id) ON DELETE SET NULL,
+  status VARCHAR(16) NOT NULL CHECK (status IN ('PENDING_UPLOAD', 'ACTIVE', 'DELETE_PENDING')),
+  next_attempt_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  lease_until TIMESTAMP WITH TIME ZONE,
+  lease_token UUID,
+  attempts INTEGER NOT NULL DEFAULT 0
+);
 
-DO $$
-BEGIN
-    ALTER TABLE users ADD CONSTRAINT chk_users_password_email
-        CHECK (password IS NULL OR email IS NOT NULL);
-EXCEPTION WHEN duplicate_object THEN NULL;
-END;
-$$;
-
-ALTER TABLE users
-    ADD COLUMN IF NOT EXISTS role VARCHAR(16) NOT NULL DEFAULT 'USER'
-        CONSTRAINT chk_users_role CHECK (role IN ('ADMIN', 'USER'));
-
-ALTER TABLE users
-    ADD COLUMN IF NOT EXISTS email_verification_required BOOLEAN NOT NULL DEFAULT FALSE,
-    ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMP WITH TIME ZONE;
+ALTER TABLE users ADD COLUMN avatar_object_key VARCHAR(64) REFERENCES avatar_objects (object_key);
 
 CREATE TABLE IF NOT EXISTS email_verification_tokens (
     user_id INTEGER PRIMARY KEY,
@@ -85,7 +87,8 @@ CREATE TABLE IF NOT EXISTS password_reset_tokens (
   id SERIAL PRIMARY KEY,
   user_id INTEGER NOT NULL,
   token VARCHAR(255) NOT NULL,
-  expires_at TIMESTAMP NOT NULL
+  expires_at TIMESTAMP NOT NULL,
+  issued_at TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS sports (
@@ -274,3 +277,10 @@ ON UPDATE CASCADE ON DELETE CASCADE;
 ALTER TABLE match_protocols
 ADD CONSTRAINT fk_mp_created_by FOREIGN KEY (created_by) REFERENCES referees (id)
 ON UPDATE CASCADE ON DELETE RESTRICT;
+
+INSERT INTO sports (name, is_cybersport, supports_faceit)
+SELECT defaults.name, defaults.is_cybersport, defaults.supports_faceit
+FROM (VALUES ('Counter-Strike 2', TRUE, TRUE), ('Dota 2', TRUE, TRUE), ('Шахматы', FALSE, FALSE))
+    AS defaults (name, is_cybersport, supports_faceit)
+WHERE NOT EXISTS (SELECT 1 FROM sports WHERE sports.name = defaults.name)
+ON CONFLICT (name) DO NOTHING;
